@@ -5,6 +5,22 @@ include '../../includes/sidebar.php';
 $esAdmin = isset($_SESSION['rol']) && strcasecmp($_SESSION['rol'], 'admin') === 0;
 ?>
 
+<style>
+.acciones-gasto { gap: 2px !important; }
+.acciones-gasto .btn { padding: 0.15rem 0.35rem; font-size: 0.8rem; }
+/* Proveedor en la tabla: una línea cortada con "…", el nombre completo al pasar el mouse */
+.celda-proveedor { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Modal: lo elegido en los desplegables va en una sola línea, cortado con "…"
+   (el nombre completo aparece al pasar el mouse); la lista abierta los muestra completos */
+#modalGasto .ts-wrapper.single .ts-control { flex-wrap: nowrap; overflow: hidden; }
+#modalGasto .ts-wrapper.single .ts-control > .item {
+    display: block; min-width: 0; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#modalGasto .ts-dropdown .option { white-space: normal; }
+</style>
+
 <div class="content">
 
     <!-- CABECERA DEL MÓDULO -->
@@ -240,7 +256,11 @@ function aplicarBuscadores() {
             create: false,
             sortField: { field: "text", order: "asc" },
             placeholder: "-- Seleccionar o Buscar --",
-            allowEmptyOption: true
+            allowEmptyOption: true,
+            render: {
+                // Elegido: cortado con "…" por CSS y el nombre completo al pasar el mouse
+                item: (data, escape) => `<div title="${escape(data.text)}">${escape(data.text)}</div>`
+            }
         });
     });
 }
@@ -356,23 +376,28 @@ document.addEventListener("DOMContentLoaded", function() {
             { data: 'numero_comprobante', className: 'none' },
             { data: 'medio_pago', className: 'none' },
             { data: 'proveedor', defaultContent: '', render: function(d, type, row) {
+                // Nombre resumido en una línea; el completo queda en el title (al pasar el mouse)
                 if (row.empleado) {
                     let nom = $('<span>').text(row.empleado).html();
-                    return type === 'display' ? `<i class="bi bi-person text-secondary me-1" title="Empleado"></i>${nom}` : 'EMPLEADO: ' + row.empleado;
+                    return type === 'display' ? `<div class="celda-proveedor" title="Empleado: ${nom}"><i class="bi bi-person text-secondary me-1"></i>${nom}</div>` : 'EMPLEADO: ' + row.empleado;
+                }
+                if (type === 'display') {
+                    let nom = $('<span>').text(d || '').html();
+                    return `<div class="celda-proveedor" title="${nom}">${nom}</div>`;
                 }
                 return d || '';
             }},
             { data: 'detalle', className: 'none' },
-            { data: 'neto', className: 'none', render: d => renderMoneda(d) },
+            { data: 'neto', className: 'text-end', render: d => renderMoneda(d) },
             { data: 'iva', className: 'text-end', render: d => renderMoneda(d) },
             { data: 'ret_iibb', className: 'none', render: d => renderMoneda(d) },
             { data: 'otros_tributos', className: 'none', render: d => renderMoneda(d) },
             { data: 'total', className: 'text-end fw-bold', render: d => renderMoneda(d) },
-            { data: 'centro' },
-            { data: 'obra' },
+            { data: 'centro', className: 'none' },
+            { data: 'obra', className: 'none' },
             { data: 'vehiculo', className: 'none', defaultContent: '-' },
-            { data: 'categoria' },
-            { data: 'subcategoria' },
+            { data: 'categoria', className: 'none' },
+            { data: 'subcategoria', className: 'none' },
             {
                 data: 'usuario_nombre',
                 visible: true,
@@ -406,7 +431,7 @@ document.addEventListener("DOMContentLoaded", function() {
                     }
 
                     return `
-                        <div class="d-inline-flex gap-1 justify-content-end">
+                        <div class="d-inline-flex gap-1 justify-content-end acciones-gasto">
                             ${btnAprobar}
                             ${btnArchivo}
                             <button class="btn btn-sm btn-outline-secondary" title="Ver Gasto" onclick='ver(${JSON.stringify(data)})'>

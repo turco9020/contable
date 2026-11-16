@@ -17,6 +17,34 @@ include __DIR__ . '/auth.php';
     <!-- DataTables -->
     <link href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
+    <style>
+    /* DataTables Responsive: "+" / "−" chiquito en un círculo de color en lugar de la flechita (todas las tablas) */
+    table.dataTable.dtr-inline.collapsed > tbody > tr > td.dtr-control:before,
+    table.dataTable.dtr-inline.collapsed > tbody > tr > th.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr > td.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr > th.dtr-control:before {
+        content: "+";
+        display: inline-flex; align-items: center; justify-content: center;
+        box-sizing: border-box;
+        width: 15px; height: 15px; margin-right: 6px;
+        border: 1.5px solid #0d6efd; border-radius: 50%;
+        background-color: transparent; color: #0d6efd;
+        font-family: Arial, sans-serif; font-size: 13px; font-weight: 700; line-height: 1;
+        vertical-align: middle;
+    }
+    /* Fila abierta: Responsive 2.5.0 le pone la clase "parent" (versiones nuevas usan "dtr-expanded") */
+    table.dataTable.dtr-inline.collapsed > tbody > tr.parent > td.dtr-control:before,
+    table.dataTable.dtr-inline.collapsed > tbody > tr.parent > th.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr.parent > td.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr.parent > th.dtr-control:before,
+    table.dataTable.dtr-inline.collapsed > tbody > tr.dtr-expanded > td.dtr-control:before,
+    table.dataTable.dtr-inline.collapsed > tbody > tr.dtr-expanded > th.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr.dtr-expanded > td.dtr-control:before,
+    table.dataTable.dtr-column > tbody > tr.dtr-expanded > th.dtr-control:before {
+        content: "−";
+        border-color: #dc3545; color: #dc3545;
+    }
+    </style>
     
     <!-- DataTables botones-->
     <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.bootstrap5.min.css">

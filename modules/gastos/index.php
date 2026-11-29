@@ -13,12 +13,15 @@ $esAdmin = isset($_SESSION['rol']) && strcasecmp($_SESSION['rol'], 'admin') === 
 
 /* Modal: lo elegido en los desplegables va en una sola línea, cortado con "…"
    (el nombre completo aparece al pasar el mouse); la lista abierta los muestra completos */
-#modalGasto .ts-wrapper.single .ts-control { flex-wrap: nowrap; overflow: hidden; }
-#modalGasto .ts-wrapper.single .ts-control > .item {
+#modalGasto .ts-wrapper.single .ts-control,
+#filtrosGastos .ts-wrapper.single .ts-control { flex-wrap: nowrap; overflow: hidden; }
+#modalGasto .ts-wrapper.single .ts-control > .item,
+#filtrosGastos .ts-wrapper.single .ts-control > .item {
     display: block; min-width: 0; max-width: 100%;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#modalGasto .ts-dropdown .option { white-space: normal; }
+#modalGasto .ts-dropdown .option,
+#filtrosGastos .ts-dropdown .option { white-space: normal; }
 </style>
 
 <div class="content">
@@ -39,7 +42,7 @@ $esAdmin = isset($_SESSION['rol']) && strcasecmp($_SESSION['rol'], 'admin') === 
     </div>
 
     <!-- SECCIÓN DE FILTROS -->
-    <div class="card p-3 shadow-sm mb-3 border-0">
+    <div class="card p-3 shadow-sm mb-3 border-0" id="filtrosGastos">
         <div class="row g-2">
             <div class="col-md-2">
                 <label class="small fw-bold text-muted">Desde</label>
@@ -69,7 +72,15 @@ $esAdmin = isset($_SESSION['rol']) && strcasecmp($_SESSION['rol'], 'admin') === 
                 <label class="small fw-bold text-muted">Empleado</label>
                 <select id="f_empleado" class="form-select form-select-sm"></select>
             </div>
-            <div class="col-md-10 d-flex justify-content-end align-items-end mt-2">
+            <div class="col-md-2">
+                <label class="small fw-bold text-muted">Proveedor</label>
+                <select id="f_proveedor" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="small fw-bold text-muted">Tipo comprobante</label>
+                <select id="f_tipo" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-6 d-flex justify-content-end align-items-end mt-2">
                 <button class="btn btn-sm btn-dark me-2 px-3" onclick="aplicarFiltros()">Filtrar</button>
                 <button class="btn btn-sm btn-outline-secondary px-3" onclick="limpiarFiltros()" title="Limpiar Filtros">Limpiar</button>
             </div>
@@ -126,7 +137,7 @@ window.aplicarFiltros = function() {
 
 window.limpiarFiltros = function() {
     $('#f_desde, #f_hasta').val('');
-    $('#f_centro, #f_categoria, #f_obra, #f_vehiculo, #f_empleado').val('');
+    Object.values(buscadoresFiltro).forEach(ts => ts.clear(true));
     tabla.ajax.reload();
 }
 
@@ -160,7 +171,7 @@ function cargarMedios(){
 
 function cargarCentros(){
     return $.get('/contable/ajax/centros.php?accion=listar', r=>{
-        let s = $('#centro_costo_id, #f_centro'); 
+        let s = $('#centro_costo_id');
         s.empty().append(`<option value="">-- Seleccionar --</option>`);
         r.data.forEach(x=>{ s.append(`<option value="${x.id}">${x.nombre}</option>`); });
     },'json');
@@ -168,7 +179,7 @@ function cargarCentros(){
 
 function cargarObras(){
     return $.get('/contable/ajax/obras.php?accion=listar', r=>{
-        let s = $('#obra_id, #f_obra');
+        let s = $('#obra_id');
         s.empty().append('<option value="">-- Seleccionar --</option>');
         r.data.forEach(x=>{ s.append(`<option value="${x.id}">${x.nombre}</option>`); });
     },'json');
@@ -176,7 +187,7 @@ function cargarObras(){
 
 function cargarVehiculos(){
     return $.get('/contable/ajax/vehiculos.php?accion=select_opt', r=>{
-        let s = $('#vehiculo_id, #f_vehiculo');
+        let s = $('#vehiculo_id');
         s.empty().append('<option value="">-- Seleccionar --</option>');
         if (r.data) {
             r.data.forEach(x=>{ s.append(`<option value="${x.id}">${x.nombre}</option>`); });
@@ -184,20 +195,45 @@ function cargarVehiculos(){
     },'json');
 }
 
-function cargarEmpleadosFiltro(){
-    return $.get('/contable/ajax/personal.php?accion=select_opt', r=>{
-        let s = $('#f_empleado');
-        s.empty().append('<option value="">-- Todos --</option>');
-        (r.data || []).forEach(x=>{
-            let extra = x.estado === 'INACTIVO' ? ' (INACTIVO)' : '';
-            s.append($('<option>').val(x.id).text(`${x.apellido}, ${x.nombre}${extra}`));
-        });
-    },'json');
+/* ===== FILTROS =====
+   Se cargan una sola vez al abrir la página, aparte de los desplegables del modal
+   (que se recargan en cada apertura y borrarían lo elegido en el filtro).
+   Todos llevan buscador: se escriben las primeras letras y la lista se acota. */
+let buscadoresFiltro = {};
+
+function llenarFiltro(id, items, textoDe) {
+    let s = $(id);
+    s.empty().append('<option value="">-- Todos --</option>');
+    (items || []).forEach(x => s.append($('<option>').val(x.id).text(textoDe(x))));
+
+    if (buscadoresFiltro[id]) buscadoresFiltro[id].destroy();
+    buscadoresFiltro[id] = new TomSelect(s[0], {
+        create: false,
+        sortField: { field: "text", order: "asc" },
+        allowEmptyOption: true,
+        render: {
+            // Elegido: cortado con "…" por CSS y el nombre completo al pasar el mouse
+            item: (data, escape) => `<div title="${escape(data.text)}">${escape(data.text)}</div>`
+        }
+    });
+}
+
+function cargarFiltros() {
+    const porNombre = x => x.nombre;
+    $.get('/contable/ajax/centros.php?accion=listar', r => llenarFiltro('#f_centro', r.data, porNombre), 'json');
+    $.get('/contable/ajax/categorias.php?accion=listar', r => llenarFiltro('#f_categoria', r.data, porNombre), 'json');
+    $.get('/contable/ajax/obras.php?accion=listar', r => llenarFiltro('#f_obra', r.data, porNombre), 'json');
+    $.get('/contable/ajax/vehiculos.php?accion=select_opt', r => llenarFiltro('#f_vehiculo', r.data, porNombre), 'json');
+    $.get('/contable/ajax/personal.php?accion=select_opt', r => llenarFiltro('#f_empleado', r.data,
+        x => `${x.apellido}, ${x.nombre}${x.estado === 'INACTIVO' ? ' (INACTIVO)' : ''}`), 'json');
+    $.get('/contable/ajax/get_proveedores.php', r => llenarFiltro('#f_proveedor', r,
+        x => x.cuit ? `${x.nombre} (${x.cuit})` : x.nombre), 'json');
+    $.get('/contable/ajax/tipos_comprobante.php?accion=listar', r => llenarFiltro('#f_tipo', r.data, porNombre), 'json');
 }
 
 function cargarCategorias(){
     return $.get('/contable/ajax/categorias.php?accion=listar', r=>{
-        let s = $('#categoria_id, #f_categoria');
+        let s = $('#categoria_id');
         s.empty().append(`<option value="">-- Seleccionar --</option>`);
         r.data.forEach(x=>{ s.append(`<option value="${x.id}">${x.nombre}</option>`); });
     },'json');
@@ -308,7 +344,7 @@ window.abrirModal = function(){
     $('#archivo_actual').html('');
     $('#btnEliminarArchivo').hide();
     $('#formGasto').removeAttr('data-personal');
-    $('#formGasto input, select, textarea').prop('disabled', false);
+    $('#formGasto input, #formGasto select, #formGasto textarea').prop('disabled', false);
     $('#formGasto button[type="submit"], #formGasto .btn-dark').show();
 
     $.when(
@@ -364,6 +400,8 @@ document.addEventListener("DOMContentLoaded", function() {
                 d.f_obra = $('#f_obra').val();
                 d.f_vehiculo = $('#f_vehiculo').val();
                 d.f_empleado = $('#f_empleado').val();
+                d.f_proveedor = $('#f_proveedor').val();
+                d.f_tipo = $('#f_tipo').val();
             }
         },
         columns: [
@@ -577,7 +615,7 @@ document.addEventListener("DOMContentLoaded", function() {
     window.ver = function(data) {
         window.editar(data);
         setTimeout(() => {
-            $('#formGasto input, select, textarea').prop('disabled', true);
+            $('#formGasto input, #formGasto select, #formGasto textarea').prop('disabled', true);
             Object.keys(buscadoresTom).forEach(key => {
                 if(buscadoresTom[key]) buscadoresTom[key].disable();
             });
@@ -588,7 +626,7 @@ document.addEventListener("DOMContentLoaded", function() {
     window.editar = function(data) {
         $('#formGasto')[0].reset();
         $('#formGasto').attr('data-personal', data.personal_id || '');
-        $('#formGasto input, select, textarea').prop('disabled', false);
+        $('#formGasto input, #formGasto select, #formGasto textarea').prop('disabled', false);
         $('#formGasto button').show();
 
         $.when(
@@ -686,12 +724,8 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     $(document).ready(function() {
-        cargarCentros();
         cargarCajas();
-        cargarObras();
-        cargarVehiculos();
-        cargarCategorias();
-        cargarEmpleadosFiltro();
+        cargarFiltros();
     });
 });
 

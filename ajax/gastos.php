@@ -36,6 +36,8 @@ if($_GET['accion']=='listar'){
     if (!empty($_GET['f_obra']))      $where .= " AND g.obra_id = '".$_GET['f_obra']."'";
     if (!empty($_GET['f_vehiculo']))  $where .= " AND g.vehiculo_id = '".$_GET['f_vehiculo']."'";
     if (!empty($_GET['f_empleado']))  $where .= " AND g.personal_id = ".(int)$_GET['f_empleado'];
+    if (!empty($_GET['f_proveedor'])) $where .= " AND g.proveedor_id = ".(int)$_GET['f_proveedor'];
+    if (!empty($_GET['f_tipo']))      $where .= " AND g.tipo_comprobante_id = ".(int)$_GET['f_tipo'];
 
     $sql = "SELECT g.*, t.nombre AS tipo_comprobante, m.nombre AS medio_pago, o.nombre AS obra,
         c.nombre AS centro, cat.nombre AS categoria, sub.nombre AS subcategoria, p.nombre AS proveedor,

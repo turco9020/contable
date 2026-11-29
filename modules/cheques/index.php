@@ -119,7 +119,10 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
                         </div>
                         <div class="col-md-8">
                             <label class="form-label fw-bold" id="labelBeneficiario">Beneficiario</label>
-                            <select name="beneficiario" id="beneficiario" class="form-select" required></select>
+                            <div class="alta-rapida-wrap">
+                                <select name="beneficiario" id="beneficiario" class="form-select" required></select>
+                                <button type="button" class="btn btn-outline-secondary" id="btnNuevoProveedor" data-alta-rapida="proveedor" data-valor="nombre" title="Nuevo proveedor"><i class="bi bi-plus-lg"></i></button>
+                            </div>
                         </div>
                         <div class="col-12">
                             <label class="form-label">Observaciones</label>
@@ -344,6 +347,15 @@ function obtenerProveedores() {
     });
 }
 
+// Alta rápida (botón "+"): el proveedor recién creado llega como opción elegida.
+// Se suma a la lista para que no desaparezca si después se cambia el Tipo o el Estado.
+$(document).on('change', '#beneficiario', function() {
+    let nombre = $(this).val();
+    if (nombre && $('#estado').val() !== 'RECIBIDO' && !listaProveedores.some(p => p.nombre === nombre)) {
+        listaProveedores.push({ nombre: nombre });
+    }
+});
+
 function filtrarPestaña(pestaña) {
     pestañaActual = pestaña;
     tabla.ajax.reload();
@@ -360,9 +372,11 @@ function adaptarFormularioPorEstado() {
         $('#labelBeneficiario').text('Beneficiario (Nosotros)');
         $selectBeneficiario.append($('<option selected>').val(BENEFICIARIO_EMPRESA).text(BENEFICIARIO_EMPRESA));
         $selectBeneficiario.prop('disabled', true);
+        $('#btnNuevoProveedor').hide(); // el beneficiario es la empresa: no hay proveedor que crear
     } else {
         $('#labelBeneficiario').text('Beneficiario / Destinatario (Proveedor)');
         $selectBeneficiario.prop('disabled', false);
+        $('#btnNuevoProveedor').show();
         $selectBeneficiario.append('<option value="">-- Seleccionar Proveedor --</option>');
         
         listaProveedores.forEach(function(prov) {
@@ -396,6 +410,7 @@ window.verCheque = function(data) {
     $('#tituloModal').text('Detalle de Cheque (Solo Lectura)');
     $('#formCheque input, textarea, select').prop('disabled', true);
     $('#btnGuardar').hide();
+    $('#btnNuevoProveedor').hide();
 }
 
 window.editarCheque = function(data) {

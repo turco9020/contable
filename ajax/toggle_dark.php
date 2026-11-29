@@ -1,3 +1,4 @@
 <?php
 session_start();
-$_SESSION['dark']=($_SESSION['dark']=='dark')?'':'dark';
+// La primera vez en la sesión la clave no existe: se toma como modo claro
+$_SESSION['dark'] = (($_SESSION['dark'] ?? '') === 'dark') ? '' : 'dark';

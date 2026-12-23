@@ -3,6 +3,16 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/header.php';
 include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
 ?>
 
+<style>
+/* Anchos fijos: al ordenar o cambiar de página las columnas no se mueven (los % están en 'columns').
+   El '>' es a propósito: Responsive mide con una copia de la tabla que no debe quedar fija */
+.dataTables_wrapper > #tablaCheques { table-layout: fixed; }
+#tablaCheques td { white-space: normal; overflow-wrap: break-word; }
+#tablaCheques thead th, #tablaCheques td.sin-corte { white-space: nowrap; }
+#tablaCheques .acciones-cheque { gap: 2px; }
+#tablaCheques .acciones-cheque .btn { padding: 0.15rem 0.35rem; font-size: 0.8rem; }
+</style>
+
 <div class="content">
     
 <!-- CABECERA DEL MÓDULO UNIFICADA -->
@@ -52,6 +62,7 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
                         <th>Tipo</th>
                         <th>Estado</th>
                         <th>Beneficiario</th>
+                        <th>Caja</th>
                         <th>Observaciones</th>
                         <th>Dias</th>
                         <th>Usuario</th>
@@ -62,7 +73,7 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
                     <tr>
                         <th colspan="4" class="text-end">Total General:</th>
                         <th id="totalImporte" class="text-end text-dark">$ 0,00</th>
-                        <th colspan="7"></th>
+                        <th colspan="8"></th>
                     </tr>
                 </tfoot>
             </table>
@@ -125,6 +136,11 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
                             </div>
                         </div>
                         <div class="col-12">
+                            <label class="form-label fw-bold">Caja afectada</label>
+                            <select name="caja_id" id="caja_id" class="form-select"></select>
+                            <div class="form-text"><i class="bi bi-info-circle me-1"></i>Solo informativo: no aplica ningún descuento sobre la caja.</div>
+                        </div>
+                        <div class="col-12">
                             <label class="form-label">Observaciones</label>
                             <textarea name="observaciones" id="observaciones" class="form-control" rows="2" placeholder="Notas internas..."></textarea>
                         </div>
@@ -161,6 +177,7 @@ document.addEventListener("DOMContentLoaded", function() {
     modalCheque = new bootstrap.Modal(document.getElementById('modalCheque'));
 
     obtenerProveedores();
+    cargarCajas();
 
     tabla = $('#tablaCheques').DataTable({
         dom: '<"d-flex justify-content-between align-items-center mb-2"Bf>rtip',
@@ -170,7 +187,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 text: ' Excel',
                 className: 'btn btn-success btn-sm',
                 exportOptions: {
-                    columns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                    columns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
                 }
             },
             {
@@ -178,7 +195,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 text: ' Imprimir',
                 className: 'btn btn-secondary btn-sm',
                 exportOptions: {
-                    columns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                    columns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
                 }
             },
             { 
@@ -204,13 +221,15 @@ document.addEventListener("DOMContentLoaded", function() {
             }
         },
         // Al abrir: por días (vencidos y más próximos primero); a igual cantidad, el más nuevo arriba
-        order: [[9, 'asc'], [0, 'desc']],
+        order: [[10, 'asc'], [0, 'desc']],
         autoWidth: false,
         responsive: true,
         columns: [
-            { data: 'id', className: 'text-center' },
+            { data: 'id', width: '5.5%', className: 'text-center sin-corte' },
             { 
                 data: 'fecha_emision',
+                width: '9%',
+                className: 'sin-corte',
                 render: function(d, type){
                     if (type === 'sort' || type === 'type') return d || ''; // ordena por la fecha real (AAAA-MM-DD)
                     if(!d) return '-';
@@ -220,6 +239,8 @@ document.addEventListener("DOMContentLoaded", function() {
             },
             { 
                 data: 'fecha_pago',
+                width: '9%',
+                className: 'sin-corte',
                 render: function(d, type){
                     if (type === 'sort' || type === 'type') return d || ''; // ordena por la fecha real (AAAA-MM-DD)
                     if(!d) return '-';
@@ -227,10 +248,11 @@ document.addEventListener("DOMContentLoaded", function() {
                     return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
                 }
             },
-            { data: 'nro_cheque' },
+            { data: 'nro_cheque', width: '9%' },
             { 
                 data: 'importe',
-                className: 'text-end fw-semibold',
+                width: '13%',
+                className: 'text-end fw-semibold sin-corte',
                 render: function(d, type) {
                     if (type === 'sort' || type === 'type') return Number(d) || 0; // ordena por el monto
                     return '$ ' + Number(d).toLocaleString('es-AR', { minimumFractionDigits: 2 });
@@ -238,6 +260,7 @@ document.addEventListener("DOMContentLoaded", function() {
             },
             { 
                 data: 'tipo',
+                width: '7%',
                 render: function(d) {
                     switch(d) {
                         case 'TERCERO': return 'Físico - Tercero';
@@ -249,7 +272,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 }
             },
             {
+                // Solo visible en Cobrados / Pagados: en las demás la pestaña ya indica el estado
                 data: 'estado',
+                name: 'estado',
+                visible: false,
+                width: '9%',
                 render: function(d) {
                     let texto = d ? d.toUpperCase() : 'RECIBIDO';
                     let colorLed = 'bg-warning';
@@ -265,10 +292,18 @@ document.addEventListener("DOMContentLoaded", function() {
                     `;
                 }
             },
-            { data: 'beneficiario' },
-            { data: 'observaciones' },
+            { data: 'beneficiario', width: '12%', responsivePriority: 3 },
+            {
+                data: 'caja_nombre',
+                responsivePriority: 2, // si no entra todo, Días y Caja son lo último en ocultarse
+                width: '10%',
+                render: (d, type) => type === 'display' ? $('<div>').text(d || '-').html() : (d || '')
+            },
+            { data: 'observaciones', width: '12%', responsivePriority: 10002 },
             {
                 data: 'fecha_pago', // Columna días restantes
+                width: '6%',
+                responsivePriority: 1,
                 className: 'text-center fw-bold',
                 render: function(d, type, row) {
                     // Para ordenar se devuelve el número de días; los que muestran "-" van después de todos
@@ -291,6 +326,8 @@ document.addEventListener("DOMContentLoaded", function() {
             },
             {
                      data: 'usuario_nombre',
+                     responsivePriority: 10001,
+                     width: '8%',
                      visible: true, // ◄ AHORA SÍ QUEDA OCULTA DE LA PANTALLA
                     render: function(d) {
                 return d ? `<span class="badge bg-light text-dark border fw-normal"><i class="bi bi-person"></i> ${d}</span>` : '<span class="text-muted">Sistema</span>';
@@ -299,10 +336,11 @@ document.addEventListener("DOMContentLoaded", function() {
             {
                 data: null,
                 orderable: false,
+                width: '14%',
                 render: function(d) {
                     let btnArchivo = d.archivo ? `<a href="/contable/uploads/cheques/${d.archivo}" target="_blank" class="btn btn-sm btn-outline-dark" title="Ver Adjunto Cheque"><i class="bi bi-file-earmark-pdf"></i></a>` : '';
                     return `
-                        <div class="d-inline-flex gap-1">
+                        <div class="d-inline-flex acciones-cheque">
                             ${btnArchivo}
                             <button class="btn btn-sm btn-outline-secondary" title="Ver Cheque" onclick='verCheque(${JSON.stringify(d)})'>
                                 <i class="bi bi-eye"></i>
@@ -354,6 +392,25 @@ function obtenerProveedores() {
     });
 }
 
+// Cajas activas para "Caja afectada" (dato informativo)
+function cargarCajas() {
+    $.getJSON('/contable/ajax/cajas.php?accion=listar', function(r) {
+        let s = $('#caja_id').empty().append('<option value="">-- Sin definir --</option>');
+        (r.data || []).filter(c => c.activa != 0).forEach(c => s.append($('<option>').val(c.id).text(c.nombre)));
+    });
+}
+
+// Elige la caja del cheque. Si no está en la lista (inactiva o de otro usuario) la agrega,
+// para que al guardar otros cambios no se pierda
+function elegirCaja(id, nombre) {
+    let s = $('#caja_id');
+    s.find('option.caja-extra').remove();
+    if (id && !s.find(`option[value="${id}"]`).length) {
+        s.append($('<option class="caja-extra">').val(id).text(nombre || 'Caja ' + id));
+    }
+    s.val(id || '');
+}
+
 // Alta rápida (botón "+"): el proveedor recién creado llega como opción elegida.
 // Se suma a la lista para que no desaparezca si después se cambia el Tipo o el Estado.
 $(document).on('change', '#beneficiario', function() {
@@ -365,6 +422,8 @@ $(document).on('change', '#beneficiario', function() {
 
 function filtrarPestaña(pestaña) {
     pestañaActual = pestaña;
+    // Esa pestaña mezcla dos estados: hace falta la columna para distinguirlos
+    tabla.column('estado:name').visible(pestaña === 'FINALIZADOS');
     tabla.ajax.reload();
 }
 
@@ -405,6 +464,7 @@ window.abrirModal = function() {
     $('#archivo').show().val('');
     $('#archivo_actual').html('');
     
+    elegirCaja('');
     $('#tipo').val('TERCERO');
     $('#estado').val('RECIBIDO');
     
@@ -434,6 +494,7 @@ window.editarCheque = function(data) {
     $('#fecha_pago').val(data.fecha_pago);
     $('#importe').val(data.importe);
     $('#observaciones').val(data.observaciones);
+    elegirCaja(data.caja_id, data.caja_nombre);
     
     if(data.archivo){
         $('#archivo_actual').html(`<a href="/contable/uploads/cheques/${data.archivo}" target="_blank" class="btn btn-sm btn-dark">Ver archivo actual</a>`);

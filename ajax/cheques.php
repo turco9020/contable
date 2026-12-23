@@ -32,8 +32,9 @@ switch ($accion) {
         }
 
         // Cambiamos el SELECT * e incluimos el JOIN dinámico para auditar el usuario
-        $sql = "SELECT ch.*, u.usuario AS usuario_nombre 
+        $sql = "SELECT ch.*, u.usuario AS usuario_nombre, cj.nombre AS caja_nombre 
                 FROM cheques ch
+                LEFT JOIN cajas cj ON cj.id = ch.caja_id
                 LEFT JOIN usuarios u ON u.id = ch.usuario_id 
                 WHERE $condicionEstado";
 
@@ -96,6 +97,8 @@ switch ($accion) {
         $importe       = $_POST['importe'] ?? 0.00;
         $beneficiario  = $_POST['beneficiario'] ?? '';
         $observaciones = $_POST['observaciones'] ?? '';
+        // Caja con la que se va a cubrir el cheque: solo informativa, no genera movimientos ni toca saldos
+        $caja_id       = !empty($_POST['caja_id']) ? (int)$_POST['caja_id'] : null;
 
         if ($estado === 'RECIBIDO') {
             // Cheque recibido: el beneficiario es la propia empresa (Configuración → Empresa)
@@ -129,8 +132,8 @@ switch ($accion) {
 
         if (empty($id)) {
             // INSERTAR NUEVO
-            $stmt = $conn->prepare("INSERT INTO cheques (tipo, estado, nro_cheque, fecha_emision, fecha_pago, importe, beneficiario, observaciones, archivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("sssssdsssi", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $observaciones, $nombre_archivo, $usuario);
+            $stmt = $conn->prepare("INSERT INTO cheques (tipo, estado, nro_cheque, fecha_emision, fecha_pago, importe, beneficiario, caja_id, observaciones, archivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("sssssdsissi", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $caja_id, $observaciones, $nombre_archivo, $usuario);
         } else {
             // ACTUALIZAR EXISTENTE (Agregamos restricción por usuario_id si no es admin/contador)
             $extra_where = "";
@@ -138,14 +141,14 @@ switch ($accion) {
                 $extra_where = " AND usuario_id = ?";
             }
             
-            $sql_update = "UPDATE cheques SET tipo = ?, estado = ?, nro_cheque = ?, fecha_emision = ?, fecha_pago = ?, importe = ?, beneficiario = ?, observaciones = ?, archivo = ? WHERE id = ?" . $extra_where;
+            $sql_update = "UPDATE cheques SET tipo = ?, estado = ?, nro_cheque = ?, fecha_emision = ?, fecha_pago = ?, importe = ?, beneficiario = ?, caja_id = ?, observaciones = ?, archivo = ? WHERE id = ?" . $extra_where;
             
             $stmt = $conn->prepare($sql_update);
             
             if (strcasecmp($rol, 'admin') !== 0 && strcasecmp($rol, 'contador') !== 0) {
-                $stmt->bind_param("sssssdsssii", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $observaciones, $nombre_archivo, $id, $usuario);
+                $stmt->bind_param("sssssdsissii", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $caja_id, $observaciones, $nombre_archivo, $id, $usuario);
             } else {
-                $stmt->bind_param("sssssdsssi", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $observaciones, $nombre_archivo, $id);
+                $stmt->bind_param("sssssdsissi", $tipo, $estado, $nro_cheque, $fecha_emision, $fecha_pago, $importe, $beneficiario, $caja_id, $observaciones, $nombre_archivo, $id);
             }
         }
 

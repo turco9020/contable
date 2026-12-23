@@ -203,14 +203,16 @@ document.addEventListener("DOMContentLoaded", function() {
                 return json.data;
             }
         },
-        order: [[0, 'desc']],
+        // Al abrir: por días (vencidos y más próximos primero); a igual cantidad, el más nuevo arriba
+        order: [[9, 'asc'], [0, 'desc']],
         autoWidth: false,
         responsive: true,
         columns: [
             { data: 'id', className: 'text-center' },
             { 
                 data: 'fecha_emision',
-                render: function(d){
+                render: function(d, type){
+                    if (type === 'sort' || type === 'type') return d || ''; // ordena por la fecha real (AAAA-MM-DD)
                     if(!d) return '-';
                     let p = d.split('-');
                     return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
@@ -218,7 +220,8 @@ document.addEventListener("DOMContentLoaded", function() {
             },
             { 
                 data: 'fecha_pago',
-                render: function(d){
+                render: function(d, type){
+                    if (type === 'sort' || type === 'type') return d || ''; // ordena por la fecha real (AAAA-MM-DD)
                     if(!d) return '-';
                     let p = d.split('-');
                     return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d;
@@ -228,7 +231,8 @@ document.addEventListener("DOMContentLoaded", function() {
             { 
                 data: 'importe',
                 className: 'text-end fw-semibold',
-                render: function(d) {
+                render: function(d, type) {
+                    if (type === 'sort' || type === 'type') return Number(d) || 0; // ordena por el monto
                     return '$ ' + Number(d).toLocaleString('es-AR', { minimumFractionDigits: 2 });
                 }
             },
@@ -267,8 +271,10 @@ document.addEventListener("DOMContentLoaded", function() {
                 data: 'fecha_pago', // Columna días restantes
                 className: 'text-center fw-bold',
                 render: function(d, type, row) {
-                    if (!d) return '-';
-                    if (row.estado === 'COBRADO' || row.estado === 'PAGADO') return '<span class="text-muted">-</span>';
+                    // Para ordenar se devuelve el número de días; los que muestran "-" van después de todos
+                    let ordena = (type === 'sort' || type === 'type');
+                    if (!d) return ordena ? 999999 : '-';
+                    if (row.estado === 'COBRADO' || row.estado === 'PAGADO') return ordena ? 999999 : '<span class="text-muted">-</span>';
 
                     let fechaPago = new Date(d + 'T00:00:00');
                     let hoy = new Date();
@@ -276,6 +282,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
                     let diferenciaTiempo = fechaPago.getTime() - hoy.getTime();
                     let diasDiferencia = Math.ceil(diferenciaTiempo / (1000 * 60 * 60 * 24));
+                    if (ordena) return diasDiferencia;
 
                     if (diasDiferencia < 0) return `<span class="badge bg-warning text-dark px-2 py-1">- ${Math.abs(diasDiferencia)}</span>`;
                     if (diasDiferencia <= 7) return `<span class="badge bg-danger text-white px-2 py-1">${diasDiferencia}</span>`;

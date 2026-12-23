@@ -31,12 +31,30 @@ switch ($accion) {
             $condicionEstado = "ch.estado IN ('COBRADO', 'PAGADO')";
         }
 
+        // Filtros de pantalla: valen para la tabla y para los contadores de las pestañas
+        $filtros = '';
+        $esFecha = fn($f) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $f) === 1;
+        $f_desde = $_GET['f_desde'] ?? '';
+        $f_hasta = $_GET['f_hasta'] ?? '';
+        $f_caja  = $_GET['f_caja'] ?? '';
+        $f_tipo  = $_GET['f_tipo'] ?? '';
+
+        if ($esFecha($f_desde)) $filtros .= " AND ch.fecha_pago >= '$f_desde'";
+        if ($esFecha($f_hasta)) $filtros .= " AND ch.fecha_pago <= '$f_hasta'";
+        if ($f_caja === 'SIN_CAJA') {
+            // Sin caja asignada, o con una caja que ya se eliminó (en la tabla se ven con "-")
+            $filtros .= " AND (ch.caja_id IS NULL OR ch.caja_id NOT IN (SELECT id FROM cajas))";
+        } elseif ($f_caja !== '') {
+            $filtros .= " AND ch.caja_id = " . (int)$f_caja;
+        }
+        if (in_array($f_tipo, ['TERCERO', 'PROPIO', 'ECHEQ_TERCERO', 'ECHEQ_PROPIO'], true)) $filtros .= " AND ch.tipo = '$f_tipo'";
+
         // Cambiamos el SELECT * e incluimos el JOIN dinámico para auditar el usuario
         $sql = "SELECT ch.*, u.usuario AS usuario_nombre, cj.nombre AS caja_nombre 
                 FROM cheques ch
                 LEFT JOIN cajas cj ON cj.id = ch.caja_id
                 LEFT JOIN usuarios u ON u.id = ch.usuario_id 
-                WHERE $condicionEstado";
+                WHERE $condicionEstado$filtros";
 
         // Si NO es Admin ni Contador, limitamos la visualización a sus propios registros
         if (strcasecmp($rol, 'admin') !== 0 && strcasecmp($rol, 'contador') !== 0) {
@@ -58,14 +76,14 @@ switch ($accion) {
             'finalizados' => 0
         ];
 
-        $sqlCounts = "SELECT estado, COUNT(*) as cant FROM cheques";
+        $sqlCounts = "SELECT ch.estado, COUNT(*) as cant FROM cheques ch WHERE 1=1$filtros";
         
         // Aplicamos la misma restricción a los contadores globales de las pestañas
         if (strcasecmp($rol, 'admin') !== 0 && strcasecmp($rol, 'contador') !== 0) {
-            $sqlCounts .= " WHERE usuario_id = $usuario";
+            $sqlCounts .= " AND ch.usuario_id = $usuario";
         }
         
-        $sqlCounts .= " GROUP BY estado";
+        $sqlCounts .= " GROUP BY ch.estado";
 
         $resCounts = $conn->query($sqlCounts);
         if ($resCounts) {

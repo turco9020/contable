@@ -14,6 +14,14 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
 #tablaCheques td.resumen { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 #tablaCheques .acciones-cheque { gap: 2px; }
 #tablaCheques .acciones-cheque .btn { padding: 0.15rem 0.35rem; font-size: 0.8rem; }
+
+/* Filtro con buscador: lo elegido en una línea cortada con "…" */
+#filtrosCheques .ts-wrapper.single .ts-control { flex-wrap: nowrap; overflow: hidden; }
+#filtrosCheques .ts-wrapper.single .ts-control > .item {
+    display: block; min-width: 0; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#filtrosCheques .ts-dropdown .option { white-space: normal; }
 </style>
 
 <div class="content">
@@ -27,6 +35,38 @@ include $_SERVER['DOCUMENT_ROOT'].'/contable/includes/sidebar.php';
         <i class="bi bi-plus-circle me-2"></i>Nuevo Cheque
     </button>
 </div>
+
+    <!-- FILTROS -->
+    <div class="card p-3 shadow-sm mb-3 border-0" id="filtrosCheques">
+        <div class="row g-2">
+            <div class="col-6 col-md-2">
+                <label class="small fw-bold text-muted" for="f_desde">Pago/Vto. desde</label>
+                <input type="date" id="f_desde" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="small fw-bold text-muted" for="f_hasta">Pago/Vto. hasta</label>
+                <input type="date" id="f_hasta" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-3">
+                <label class="small fw-bold text-muted" for="f_caja">Caja</label>
+                <select id="f_caja" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="small fw-bold text-muted" for="f_tipo">Tipo</label>
+                <select id="f_tipo" class="form-select form-select-sm">
+                    <option value="">-- Todos --</option>
+                    <option value="TERCERO">Físico - Tercero</option>
+                    <option value="PROPIO">Físico - Propio</option>
+                    <option value="ECHEQ_TERCERO">Echeq - Tercero</option>
+                    <option value="ECHEQ_PROPIO">Echeq - Propio</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex justify-content-end align-items-end">
+                <button type="button" class="btn btn-sm btn-dark me-2 px-3" onclick="aplicarFiltros()">Filtrar</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary px-3" onclick="limpiarFiltros()" title="Limpiar Filtros">Limpiar</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Pestañas de Navegación de Estados -->
     <ul class="nav nav-tabs mb-3" id="tabCheques" role="tablist">
@@ -175,6 +215,7 @@ let tabla;
 let modalCheque;
 let pestañaActual = 'RECIBIDOS';
 let listaProveedores = [];
+let buscadorCaja = null; // buscador del filtro Caja
 
 // Celda resumida: el corte con "…" lo hace el CSS (.resumen) y el title muestra el texto completo
 function textoResumido(d, type) {
@@ -220,6 +261,10 @@ document.addEventListener("DOMContentLoaded", function() {
             type: 'GET',
             data: function(d) {
                 d.pestana = pestañaActual;
+                d.f_desde = $('#f_desde').val();
+                d.f_hasta = $('#f_hasta').val();
+                d.f_caja = $('#f_caja').val();
+                d.f_tipo = $('#f_tipo').val();
             },
             dataSrc: function(json) {
                 if (json.contadores) {
@@ -376,8 +421,9 @@ document.addEventListener("DOMContentLoaded", function() {
                 return typeof i === 'string' ? i.replace(/[\$,]/g, '') * 1 : typeof i === 'number' ? i : 0;
             };
 
+            // Suma todos los cheques de la pestaña que cumplen los filtros y el buscador, no solo la página visible
             let total = api
-                .column(4, { page: 'current' })
+                .column(4, { search: 'applied' })
                 .data()
                 .reduce(function(a, b) {
                     return intVal(a) + intVal(b);
@@ -406,11 +452,19 @@ function obtenerProveedores() {
     });
 }
 
-// Cajas activas para "Caja afectada" (dato informativo)
+// Cajas para "Caja afectada" (dato informativo, solo activas) y para el filtro (todas)
 function cargarCajas() {
     $.getJSON('/contable/ajax/cajas.php?accion=listar', function(r) {
         let s = $('#caja_id').empty().append('<option value="">-- Sin definir --</option>');
         (r.data || []).filter(c => c.activa != 0).forEach(c => s.append($('<option>').val(c.id).text(c.nombre)));
+
+        let f = $('#f_caja').empty().append('<option value="">-- Todas --</option><option value="SIN_CAJA">-- Sin definir --</option>');
+        (r.data || []).forEach(c => f.append($('<option>').val(c.id).text(c.nombre + (c.activa == 0 ? ' (INACTIVA)' : ''))));
+        buscadorCaja = new TomSelect(f[0], {
+            create: false,
+            allowEmptyOption: true,
+            render: { item: (data, escape) => `<div title="${escape(data.text)}">${escape(data.text)}</div>` }
+        });
     });
 }
 
@@ -433,6 +487,21 @@ $(document).on('change', '#beneficiario', function() {
         listaProveedores.push({ nombre: nombre });
     }
 });
+
+window.aplicarFiltros = function() {
+    let desde = $('#f_desde').val(), hasta = $('#f_hasta').val();
+    if (desde && hasta && desde > hasta) {
+        Swal.fire({ title: 'Revisá las fechas', text: 'La fecha "desde" es posterior a la fecha "hasta".', icon: 'warning', confirmButtonColor: '#212529' });
+        return;
+    }
+    tabla.ajax.reload();
+}
+
+window.limpiarFiltros = function() {
+    $('#f_desde, #f_hasta, #f_tipo').val('');
+    if (buscadorCaja) buscadorCaja.setValue('', true); // vuelve a "-- Todas --"
+    tabla.ajax.reload();
+}
 
 function filtrarPestaña(pestaña) {
     pestañaActual = pestaña;
@@ -470,7 +539,7 @@ function adaptarFormularioPorEstado() {
 }
 
 window.abrirModal = function() {
-    $('#formCheque input, textarea, select').prop('disabled', false);
+    $('#formCheque').find('input, textarea, select').prop('disabled', false);
     $('#btnGuardar').show();
     $('#tituloModal').text('Registrar Nuevo Cheque');
     $('#formCheque')[0].reset();
@@ -489,13 +558,13 @@ window.abrirModal = function() {
 window.verCheque = function(data) {
     window.editarCheque(data);
     $('#tituloModal').text('Detalle de Cheque (Solo Lectura)');
-    $('#formCheque input, textarea, select').prop('disabled', true);
+    $('#formCheque').find('input, textarea, select').prop('disabled', true);
     $('#btnGuardar').hide();
     $('#btnNuevoProveedor').hide();
 }
 
 window.editarCheque = function(data) {
-    $('#formCheque input, textarea, select').prop('disabled', false);
+    $('#formCheque').find('input, textarea, select').prop('disabled', false);
     $('#btnGuardar').show();
     $('#tituloModal').text('Editar Cheque');
     $('#formCheque')[0].reset();
